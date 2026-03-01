@@ -1,0 +1,29 @@
+{
+  "name": "devsprint-ai-backend",
+  "version": "1.0.0",
+  "description": "DevSprint AI Platform Backend - FastAPI on AWS Lambda",
+  "scripts": {
+    "deploy": "serverless deploy",
+    "deploy:dev": "serverless deploy --stage dev",
+    "deploy:staging": "serverless deploy --stage staging",
+    "deploy:prod": "serverless deploy --stage prod",
+    "remove": "serverless remove",
+    "info": "serverless info",
+    "logs": "serverless logs -f api --tail",
+    "invoke": "serverless invoke -f api",
+    "test": "cd .. && pytest backend/tests/"
+  },
+  "keywords": [
+    "serverless",
+    "lambda",
+    "fastapi",
+    "aws",
+    "devsprint"
+  ],
+  "author": "DevSprint AI Team",
+  "license": "MIT",
+  "devDependencies": {
+    "serverless": "^3.38.0",
+    "serverless-python-requirements": "^6.1.0"
+  }
+}

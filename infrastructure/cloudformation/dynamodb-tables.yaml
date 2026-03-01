@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'DevSprint AI Platform - DynamoDB Tables for Data Persistence'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Environment name for resource naming
+
+Resources:
+  # Users Table
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'devsprint-users-${Environment}'
+      BillingMode: PAY_PER_REQUEST  # On-demand capacity for automatic scaling
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH  # Partition key
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true  # Enable point-in-time recovery (35-day retention)
+      SSESpecification:
+        SSEEnabled: true  # Enable encryption at rest
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Projects Table
+  ProjectsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'devsprint-projects-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: projectId
+          AttributeType: S
+        - AttributeName: ownerId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+        - AttributeName: deletedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: projectId
+          KeyType: HASH  # Partition key
+        - AttributeName: ownerId
+          KeyType: RANGE  # Sort key
+      GlobalSecondaryIndexes:
+        - IndexName: owner-index
+          KeySchema:
+            - AttributeName: ownerId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: deleted-index
+          KeySchema:
+            - AttributeName: ownerId
+              KeyType: HASH
+            - AttributeName: deletedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Diagrams Table
+  DiagramsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'devsprint-diagrams-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: diagramId
+          AttributeType: S
+        - AttributeName: projectId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: diagramId
+          KeyType: HASH  # Partition key
+        - AttributeName: projectId
+          KeyType: RANGE  # Sort key
+      GlobalSecondaryIndexes:
+        - IndexName: project-index
+          KeySchema:
+            - AttributeName: projectId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Debug Sessions Table
+  DebugSessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'devsprint-debug-sessions-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+        - AttributeName: projectId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH  # Partition key
+        - AttributeName: projectId
+          KeyType: RANGE  # Sort key
+      GlobalSecondaryIndexes:
+        - IndexName: project-index
+          KeySchema:
+            - AttributeName: projectId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: user-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Rate Limits Table
+  RateLimitsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'devsprint-rate-limits-${Environment}'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: endpoint
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH  # Partition key
+        - AttributeName: endpoint
+          KeyType: RANGE  # Sort key
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true  # Enable TTL for automatic cleanup of expired rate limit records
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Conditions:
+  IsProduction: !Equals [!Ref Environment, prod]
+
+Outputs:
+  UsersTableName:
+    Description: Users Table Name
+    Value: !Ref UsersTable
+    Export:
+      Name: !Sub '${AWS::StackName}-UsersTableName'
+
+  UsersTableArn:
+    Description: Users Table ARN
+    Value: !GetAtt UsersTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-UsersTableArn'
+
+  ProjectsTableName:
+    Description: Projects Table Name
+    Value: !Ref ProjectsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-ProjectsTableName'
+
+  ProjectsTableArn:
+    Description: Projects Table ARN
+    Value: !GetAtt ProjectsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ProjectsTableArn'
+
+  DiagramsTableName:
+    Description: Diagrams Table Name
+    Value: !Ref DiagramsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-DiagramsTableName'
+
+  DiagramsTableArn:
+    Description: Diagrams Table ARN
+    Value: !GetAtt DiagramsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DiagramsTableArn'
+
+  DebugSessionsTableName:
+    Description: Debug Sessions Table Name
+    Value: !Ref DebugSessionsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-DebugSessionsTableName'
+
+  DebugSessionsTableArn:
+    Description: Debug Sessions Table ARN
+    Value: !GetAtt DebugSessionsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DebugSessionsTableArn'
+
+  RateLimitsTableName:
+    Description: Rate Limits Table Name
+    Value: !Ref RateLimitsTable
+    Export:
+      Name: !Sub '${AWS::StackName}-RateLimitsTableName'
+
+  RateLimitsTableArn:
+    Description: Rate Limits Table ARN
+    Value: !GetAtt RateLimitsTable.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-RateLimitsTableArn'

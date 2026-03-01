@@ -1,0 +1,172 @@
+service: devsprint-ai-backend
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: python3.11
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  timeout: 30
+  memorySize: 1024
+  
+  # Environment variables for Lambda function
+  environment:
+    # JWT Configuration
+    JWT_SECRET_KEY: ${env:JWT_SECRET_KEY}
+    JWT_ALGORITHM: ${env:JWT_ALGORITHM, 'HS256'}
+    JWT_EXPIRATION_MINUTES: ${env:JWT_EXPIRATION_MINUTES, '1440'}
+    
+    # AWS Configuration
+    AWS_REGION: ${self:provider.region}
+    
+    # Cognito Configuration
+    COGNITO_USER_POOL_ID: ${env:COGNITO_USER_POOL_ID}
+    COGNITO_CLIENT_ID: ${env:COGNITO_CLIENT_ID}
+    
+    # DynamoDB Tables
+    DYNAMODB_USERS_TABLE: ${self:custom.dynamodbTables.users}
+    DYNAMODB_PROJECTS_TABLE: ${self:custom.dynamodbTables.projects}
+    DYNAMODB_DIAGRAMS_TABLE: ${self:custom.dynamodbTables.diagrams}
+    DYNAMODB_DEBUG_SESSIONS_TABLE: ${self:custom.dynamodbTables.debugSessions}
+    DYNAMODB_RATE_LIMITS_TABLE: ${self:custom.dynamodbTables.rateLimits}
+    
+    # S3 Configuration
+    S3_STORAGE_BUCKET: ${self:custom.s3Bucket}
+    
+    # Bedrock Configuration
+    BEDROCK_MODEL_ID: ${env:BEDROCK_MODEL_ID, 'anthropic.claude-3-sonnet-20240229-v1:0'}
+    
+    # Environment
+    ENVIRONMENT: ${self:provider.stage}
+  
+  # IAM Role permissions
+  iam:
+    role:
+      statements:
+        # DynamoDB permissions
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
+          Resource:
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.users}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.projects}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.diagrams}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.debugSessions}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.rateLimits}
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.users}/index/*
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.projects}/index/*
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.diagrams}/index/*
+            - arn:aws:dynamodb:${self:provider.region}:*:table/${self:custom.dynamodbTables.debugSessions}/index/*
+        
+        # S3 permissions
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:DeleteObject
+            - s3:ListBucket
+          Resource:
+            - arn:aws:s3:::${self:custom.s3Bucket}
+            - arn:aws:s3:::${self:custom.s3Bucket}/*
+        
+        # Cognito permissions
+        - Effect: Allow
+          Action:
+            - cognito-idp:AdminInitiateAuth
+            - cognito-idp:AdminCreateUser
+            - cognito-idp:AdminSetUserPassword
+            - cognito-idp:AdminGetUser
+            - cognito-idp:AdminDeleteUser
+          Resource:
+            - arn:aws:cognito-idp:${self:provider.region}:*:userpool/${env:COGNITO_USER_POOL_ID}
+        
+        # Bedrock permissions
+        - Effect: Allow
+          Action:
+            - bedrock:InvokeModel
+            - bedrock:InvokeModelWithResponseStream
+          Resource:
+            - arn:aws:bedrock:${self:provider.region}::foundation-model/*
+        
+        # CloudWatch Logs permissions (automatically added but explicit for clarity)
+        - Effect: Allow
+          Action:
+            - logs:CreateLogGroup
+            - logs:CreateLogStream
+            - logs:PutLogEvents
+          Resource:
+            - arn:aws:logs:${self:provider.region}:*:log-group:/aws/lambda/${self:service}-${self:provider.stage}-*
+
+# Custom variables
+custom:
+  # DynamoDB table names
+  dynamodbTables:
+    users: devsprint-users-${self:provider.stage}
+    projects: devsprint-projects-${self:provider.stage}
+    diagrams: devsprint-diagrams-${self:provider.stage}
+    debugSessions: devsprint-debug-sessions-${self:provider.stage}
+    rateLimits: devsprint-rate-limits-${self:provider.stage}
+  
+  # S3 bucket name (must be globally unique)
+  s3Bucket: devsprint-storage-${self:provider.stage}-${aws:accountId}
+  
+  # Python requirements plugin configuration
+  pythonRequirements:
+    dockerizePip: true
+    layer: true
+    slim: true
+    strip: false
+    zip: true
+
+# Functions
+functions:
+  api:
+    handler: lambda_handler.lambda_handler
+    description: FastAPI application handler for DevSprint AI Platform
+    events:
+      # API Gateway HTTP events - catch all routes
+      - httpApi:
+          path: /{proxy+}
+          method: ANY
+      - httpApi:
+          path: /
+          method: ANY
+    
+    # Function-specific configuration
+    timeout: 30
+    memorySize: 1024
+    
+    # Layers (dependencies)
+    layers:
+      - Ref: PythonRequirementsLambdaLayer
+
+# Plugins
+plugins:
+  - serverless-python-requirements
+
+# Package configuration
+package:
+  individually: false
+  patterns:
+    - '!.venv/**'
+    - '!venv/**'
+    - '!node_modules/**'
+    - '!.git/**'
+    - '!.pytest_cache/**'
+    - '!__pycache__/**'
+    - '!*.pyc'
+    - '!.env'
+    - '!.env.local'
+    - '!tests/**'
+    - 'app/**'
+    - 'lambda_handler.py'
+
+# Resources (optional - for creating AWS resources)
+resources:
+  Description: DevSprint AI Platform Backend Infrastructure

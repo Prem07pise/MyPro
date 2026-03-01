@@ -1,0 +1,33 @@
+# Cognito configuration files (contain sensitive IDs)
+cognito-config-*.txt
+
+# CloudFormation outputs
+*.output.json
+
+# Terraform state files (if used in future)
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# CDK outputs (if used in future)
+cdk.out/
+*.js
+*.d.ts
+node_modules/
+
+# Environment-specific configs
+*.local
+.env
+.env.*
+
+# AWS credentials (should never be committed)
+credentials
+config
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

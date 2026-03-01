@@ -1,0 +1,189 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: DevSprint AI Platform Backend - FastAPI on Lambda
+
+# Global configuration for all functions
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Runtime: python3.11
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        # JWT Configuration
+        JWT_ALGORITHM: HS256
+        JWT_EXPIRATION_MINUTES: 1440
+        
+        # AWS Configuration
+        AWS_REGION: !Ref AWS::Region
+        
+        # DynamoDB Tables
+        DYNAMODB_USERS_TABLE: !Sub 'devsprint-users-${Environment}'
+        DYNAMODB_PROJECTS_TABLE: !Sub 'devsprint-projects-${Environment}'
+        DYNAMODB_DIAGRAMS_TABLE: !Sub 'devsprint-diagrams-${Environment}'
+        DYNAMODB_DEBUG_SESSIONS_TABLE: !Sub 'devsprint-debug-sessions-${Environment}'
+        DYNAMODB_RATE_LIMITS_TABLE: !Sub 'devsprint-rate-limits-${Environment}'
+        
+        # S3 Configuration
+        S3_STORAGE_BUCKET: !Sub 'devsprint-storage-${Environment}-${AWS::AccountId}'
+        
+        # Bedrock Configuration
+        BEDROCK_MODEL_ID: 'anthropic.claude-3-sonnet-20240229-v1:0'
+        
+        # Environment
+        ENVIRONMENT: !Ref Environment
+
+# Parameters
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Environment name (dev, staging, or prod)
+  
+  JWTSecretKey:
+    Type: String
+    NoEcho: true
+    Description: Secret key for JWT token signing
+  
+  CognitoUserPoolId:
+    Type: String
+    Description: Cognito User Pool ID
+  
+  CognitoClientId:
+    Type: String
+    Description: Cognito Client ID
+
+# Resources
+Resources:
+  # Lambda Function
+  DevSprintAPIFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'devsprint-api-${Environment}'
+      Description: FastAPI application handler for DevSprint AI Platform
+      CodeUri: .
+      Handler: lambda_handler.lambda_handler
+      
+      # Environment variables
+      Environment:
+        Variables:
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+      
+      # API Gateway Events
+      Events:
+        RootPath:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: ANY
+            ApiId: !Ref DevSprintHttpApi
+        
+        ProxyPath:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+            ApiId: !Ref DevSprintHttpApi
+      
+      # IAM Policies
+      Policies:
+        # DynamoDB access
+        - DynamoDBCrudPolicy:
+            TableName: !Sub 'devsprint-users-${Environment}'
+        - DynamoDBCrudPolicy:
+            TableName: !Sub 'devsprint-projects-${Environment}'
+        - DynamoDBCrudPolicy:
+            TableName: !Sub 'devsprint-diagrams-${Environment}'
+        - DynamoDBCrudPolicy:
+            TableName: !Sub 'devsprint-debug-sessions-${Environment}'
+        - DynamoDBCrudPolicy:
+            TableName: !Sub 'devsprint-rate-limits-${Environment}'
+        
+        # S3 access
+        - S3CrudPolicy:
+            BucketName: !Sub 'devsprint-storage-${Environment}-${AWS::AccountId}'
+        
+        # Cognito access
+        - Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminInitiateAuth
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminSetUserPassword
+                - cognito-idp:AdminGetUser
+                - cognito-idp:AdminDeleteUser
+              Resource: !Sub 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}'
+        
+        # Bedrock access
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/*'
+        
+        # CloudWatch Logs
+        - CloudWatchPutMetricPolicy: {}
+      
+      # Tags
+      Tags:
+        Environment: !Ref Environment
+        Application: DevSprint-AI
+        ManagedBy: SAM
+  
+  # HTTP API Gateway
+  DevSprintHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Environment
+      Description: !Sub 'DevSprint AI API - ${Environment}'
+      
+      # CORS Configuration
+      CorsConfiguration:
+        AllowOrigins:
+          - 'http://localhost:3000'
+          - 'http://localhost:3001'
+          - 'https://*.vercel.app'
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - '*'
+        AllowCredentials: true
+        MaxAge: 600
+      
+      # Tags
+      Tags:
+        Environment: !Ref Environment
+        Application: DevSprint-AI
+
+# Outputs
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub 'https://${DevSprintHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}/'
+    Export:
+      Name: !Sub '${AWS::StackName}-ApiUrl'
+  
+  FunctionArn:
+    Description: Lambda Function ARN
+    Value: !GetAtt DevSprintAPIFunction.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-FunctionArn'
+  
+  FunctionName:
+    Description: Lambda Function Name
+    Value: !Ref DevSprintAPIFunction
+    Export:
+      Name: !Sub '${AWS::StackName}-FunctionName'

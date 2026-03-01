@@ -1,0 +1,162 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'DevSprint AI Platform - S3 Buckets for Storage'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Environment name for resource naming
+
+Resources:
+  # Main Storage Bucket
+  DevSprintStorageBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'devsprint-storage-${Environment}-${AWS::AccountId}'
+      # Enable versioning for file recovery
+      VersioningConfiguration:
+        Status: Enabled
+      # Enable encryption at rest
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      # Public access block (security best practice)
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # Lifecycle policies for cost optimization
+      LifecycleConfiguration:
+        Rules:
+          # Archive old diagram versions after 90 days
+          - Id: ArchiveOldVersions
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: GLACIER
+                TransitionInDays: 90
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 365
+          # Clean up incomplete multipart uploads
+          - Id: CleanupIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      # CORS configuration for frontend access
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - 'http://localhost:3000'
+              - !Sub 'https://${Environment}.devsprint.ai'
+              - 'https://devsprint.ai'
+            AllowedMethods:
+              - GET
+              - PUT
+              - POST
+              - DELETE
+              - HEAD
+            AllowedHeaders:
+              - '*'
+            ExposedHeaders:
+              - ETag
+              - x-amz-version-id
+            MaxAge: 3600
+      # Object ownership controls
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Tags
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: DevSprint-AI
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  # Bucket Policy for Lambda Access
+  DevSprintStorageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DevSprintStorageBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # Allow Lambda functions to read/write objects
+          - Sid: AllowLambdaAccess
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+              - s3:DeleteObject
+              - s3:GetObjectVersion
+              - s3:ListBucket
+            Resource:
+              - !GetAtt DevSprintStorageBucket.Arn
+              - !Sub '${DevSprintStorageBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          # Deny unencrypted uploads
+          - Sid: DenyUnencryptedUploads
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${DevSprintStorageBucket.Arn}/*'
+            Condition:
+              StringNotEquals:
+                s3:x-amz-server-side-encryption: AES256
+
+Conditions:
+  IsProduction: !Equals [!Ref Environment, prod]
+
+Outputs:
+  StorageBucketName:
+    Description: S3 Storage Bucket Name
+    Value: !Ref DevSprintStorageBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-StorageBucketName'
+
+  StorageBucketArn:
+    Description: S3 Storage Bucket ARN
+    Value: !GetAtt DevSprintStorageBucket.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-StorageBucketArn'
+
+  StorageBucketDomainName:
+    Description: S3 Storage Bucket Domain Name
+    Value: !GetAtt DevSprintStorageBucket.DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-StorageBucketDomainName'
+
+  StorageBucketRegionalDomainName:
+    Description: S3 Storage Bucket Regional Domain Name
+    Value: !GetAtt DevSprintStorageBucket.RegionalDomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-StorageBucketRegionalDomainName'
+
+  DiagramsPrefix:
+    Description: S3 Prefix for Diagrams
+    Value: diagrams/
+    Export:
+      Name: !Sub '${AWS::StackName}-DiagramsPrefix'
+
+  ExportsPrefix:
+    Description: S3 Prefix for Exports
+    Value: exports/
+    Export:
+      Name: !Sub '${AWS::StackName}-ExportsPrefix'
+
+  BackupsPrefix:
+    Description: S3 Prefix for Backups
+    Value: backups/
+    Export:
+      Name: !Sub '${AWS::StackName}-BackupsPrefix'
